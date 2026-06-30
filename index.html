@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sky Coverage Mapper</title>
+<link rel="stylesheet" href="https://aladin.u-strasbg.fr/AladinLite/api/v3/latest/aladin.min.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#04040e;--bg1:#07071a;--bg2:#0a0a20;--bg3:#0e0e2a;
+  --bd:#1a1a35;--bd2:#252545;
+  --txt:#c0cce8;--txt2:#7788aa;--txt3:#445577;
+  --acc:#2a6aee;--acc2:#1a4aaa;
+  --on:#88bbff;
+}
+html,body{height:100%;background:var(--bg0);color:var(--txt);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* ── Toolbar ── */
+#tb-main{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--bg1);border-bottom:1px solid var(--bd);flex-wrap:wrap;min-height:38px;z-index:10}
+#tb-overlays{display:flex;align-items:center;gap:5px;padding:3px 8px;background:var(--bg0);border-bottom:1px solid var(--bd);flex-wrap:wrap;z-index:10}
+.lbl{font-size:10px;color:var(--txt3);white-space:nowrap;padding:0 2px}
+.sep{width:1px;height:20px;background:var(--bd);flex-shrink:0}
+.btn{background:var(--bg2);border:1px solid var(--bd);color:var(--txt2);padding:3px 9px;border-radius:4px;font-size:11px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;transition:all .15s}
+.btn:hover{background:var(--bg3);border-color:var(--bd2);color:var(--txt)}
+.btn.on{background:#0e2050;border-color:#2a5aaa;color:var(--on)}
+.btn.danger{border-color:#442222;color:#cc6666}
+.btn.danger:hover{background:#200a0a;color:#ff8888}
+select{background:var(--bg2);border:1px solid var(--bd);color:var(--txt2);padding:3px 6px;border-radius:4px;font-size:11px;cursor:pointer;outline:none;max-width:220px}
+select:hover{border-color:var(--bd2)}
+.sl-row{display:flex;align-items:center;gap:4px}
+.sl-row label{font-size:10px;color:var(--txt3);white-space:nowrap}
+input[type=range]{width:55px;height:3px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+.sl-val{font-size:10px;color:var(--txt2);min-width:28px;text-align:right}
+#stat{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:10px;color:var(--txt3)}
+#stat .sv{color:var(--on);font-weight:600}
+#covb{width:65px;height:4px;background:var(--bg3);border-radius:2px;overflow:hidden}
+#covf{height:100%;background:var(--acc);border-radius:2px;transition:width .4s}
+
+/* ── Main area ── */
+#main{flex:1;display:flex;overflow:hidden}
+#map-wrap{flex:1;position:relative;overflow:hidden}
+#ald{width:100%;height:100%}
+#ovc{position:absolute;top:0;left:0;pointer-events:none;z-index:3}
+
+/* Layer canvas overlays for uploaded images */
+#img-canvas-wrap{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:4}
+
+/* ── Right panel ── */
+#rpanel{width:270px;flex-shrink:0;background:var(--bg1);border-left:1px solid var(--bd);display:flex;flex-direction:column;overflow:hidden;z-index:10}
+#rpanel-tabs{display:flex;border-bottom:1px solid var(--bd);background:var(--bg0)}
+.ptab{flex:1;padding:7px 4px;text-align:center;font-size:11px;color:var(--txt3);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.ptab.active{color:var(--on);border-bottom-color:var(--acc)}
+.ptab:hover{color:var(--txt)}
+#rpanel-body{flex:1;overflow-y:auto;padding:8px}
+#rpanel-body::-webkit-scrollbar{width:4px}
+#rpanel-body::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px}
+
+/* ── Panel sections ── */
+.psec{margin-bottom:12px}
+.psec-title{font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--bd)}
+.layer-card{background:var(--bg2);border:1px solid var(--bd);border-radius:6px;padding:8px;margin-bottom:6px}
+.layer-card.active-layer{border-color:#2a5aaa}
+.layer-header{display:flex;align-items:center;gap:5px;margin-bottom:6px}
+.layer-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.layer-name{flex:1;font-size:11px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer-vis{font-size:13px;cursor:pointer;color:var(--txt3);padding:0 2px}
+.layer-vis:hover{color:var(--txt)}
+.layer-del{font-size:11px;cursor:pointer;color:#553333;padding:0 2px}
+.layer-del:hover{color:#ff7777}
+.ctrl-row{display:flex;align-items:center;gap:4px;margin-bottom:3px}
+.ctrl-row label{font-size:10px;color:var(--txt3);width:62px;flex-shrink:0}
+.ctrl-row input[type=range]{flex:1;height:3px}
+.ctrl-val{font-size:10px;color:var(--txt2);width:28px;text-align:right}
+.ctrl-row select{flex:1;font-size:10px;padding:2px 4px}
+
+/* Images list */
+.img-item{background:var(--bg2);border:1px solid var(--bd);border-radius:5px;padding:7px 9px;margin-bottom:5px;cursor:pointer;transition:border-color .15s}
+.img-item:hover{border-color:var(--bd2)}
+.img-item.selected{border-color:#2a5aaa;background:#0a0e20}
+.img-item-header{display:flex;align-items:center;gap:5px}
+.img-item-name{flex:1;font-size:11px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.img-badge{font-size:9px;padding:1px 5px;border-radius:3px;flex-shrink:0}
+.badge-solved{background:#0a2a0a;color:#66cc66;border:1px solid #1a4a1a}
+.badge-pending{background:#2a1a00;color:#cc8833;border:1px solid #4a2a00}
+.badge-failed{background:#2a0a0a;color:#cc4444;border:1px solid #4a1a1a}
+.img-item-meta{font-size:10px;color:var(--txt3);margin-top:2px;line-height:1.5}
+.img-thumb{width:100%;height:60px;object-fit:cover;border-radius:3px;margin-top:5px;opacity:.8}
+.img-del{font-size:10px;cursor:pointer;color:#553333}
+.img-del:hover{color:#ff7777}
+
+/* ── Bottom HUD ── */
+#hud{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:4px 10px;background:rgba(4,4,14,.85);border-top:1px solid var(--bd);z-index:8;font-size:10px;pointer-events:none}
+#hud-left{color:var(--txt3)}
+#hud-right{display:flex;align-items:center;gap:10px;pointer-events:auto}
+.coord-field{display:flex;align-items:center;gap:3px}
+.coord-field span{color:var(--txt3)}
+.coord-input{background:transparent;border:none;border-bottom:1px solid var(--bd);color:var(--on);font-size:10px;width:100px;text-align:right;outline:none;font-family:monospace;padding:0 2px}
+.coord-input:focus{border-bottom-color:var(--acc);background:rgba(10,20,50,.5)}
+
+/* ── Modals ── */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;align-items:center;justify-content:center}
+.modal-bg.show{display:flex}
+.modal{background:var(--bg1);border:1px solid var(--bd2);border-radius:10px;padding:18px;min-width:320px;max-width:460px;width:90%}
+.modal h3{font-size:13px;font-weight:500;color:var(--on);margin-bottom:14px}
+.form-row{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.form-row label{font-size:10px;color:var(--txt3)}
+.form-row input,.form-row select,.form-row textarea{background:var(--bg2);border:1px solid var(--bd);color:var(--txt);padding:5px 8px;border-radius:4px;font-size:11px;outline:none}
+.form-row input:focus,.form-row select:focus{border-color:var(--acc)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modal-btns{display:flex;gap:7px;justify-content:flex-end;margin-top:12px}
+.btn-prim{background:#122060;border:1px solid #2a4a99;color:var(--on);padding:6px 14px;border-radius:5px;font-size:12px;cursor:pointer}
+.btn-prim:hover{background:#1a2a80}
+.btn-sec{background:transparent;border:1px solid var(--bd);color:var(--txt3);padding:6px 14px;border-radius:5px;font-size:12px;cursor:pointer}
+.btn-sec:hover{background:var(--bg2);color:var(--txt)}
+
+/* ── Drop zone ── */
+#dropzone{display:none;position:absolute;inset:0;z-index:50;background:rgba(4,4,14,.9);border:2px dashed var(--acc);border-radius:8px;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--on);font-size:14px}
+#dropzone.show{display:flex}
+#dropzone .dz-icon{font-size:48px;opacity:.5}
+
+/* ── Solve progress ── */
+.solve-status{display:flex;align-items:center;gap:5px;font-size:10px;margin-top:3px}
+.spin{display:inline-block;width:10px;height:10px;border:1.5px solid var(--bd2);border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── FoV indicator ── */
+#fovi{font-size:10px;color:var(--txt3)}
+
+/* ── Tooltip ── */
+#tip{position:absolute;background:rgba(5,5,15,.92);border:1px solid var(--bd2);border-radius:6px;padding:6px 10px;font-size:11px;color:#b0c0e0;pointer-events:none;display:none;z-index:20;max-width:210px}
+#tip .tn{font-weight:600;color:var(--on);font-size:12px}
+#tip .td{color:var(--txt3);margin-top:2px;line-height:1.5}
+
+/* ── API key prompt ── */
+#apikey-bar{display:none;background:#1a0a00;border-bottom:1px solid #3a2000;padding:5px 10px;font-size:11px;color:#cc8833;align-items:center;gap:8px;z-index:11}
+#apikey-bar.show{display:flex}
+#apikey-bar input{background:#0a0500;border:1px solid #3a2000;color:#ffcc88;padding:3px 7px;border-radius:4px;font-size:11px;outline:none;width:200px;font-family:monospace}
+#apikey-bar a{color:#ffaa44}
+
+/* ── Image layer canvas ── */
+.img-layer-canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+
+/* scrollbar global */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- API key bar -->
+  <div id="apikey-bar">
+    <span>⚠ Plate solving needs a free <a href="https://nova.astrometry.net/api_info" target="_blank">nova.astrometry.net</a> API key:</span>
+    <input id="apikey-input" type="text" placeholder="Paste your API key here" spellcheck="false">
+    <button class="btn on" id="apikey-save">Save</button>
+    <button class="btn" id="apikey-skip">Dismiss</button>
+  </div>
+
+  <!-- Main toolbar -->
+  <div id="tb-main">
+    <span class="lbl">Survey:</span>
+    <select id="surv-sel">
+      <optgroup label="── Optical ──">
+        <option value="P/DSS2/color">DSS2 Color</option>
+        <option value="P/DSS2/red">DSS2 Red</option>
+        <option value="P/DSS2/blue">DSS2 Blue</option>
+        <option value="P/PanSTARRS/DR1/color-z-zg-g">PanSTARRS DR1</option>
+        <option value="P/DECaLS/DR5/color">DECaLS DR5</option>
+        <option value="P/SDSS9/color">SDSS9 Color</option>
+      </optgroup>
+      <optgroup label="── Near-IR / Mid-IR ──">
+        <option value="P/2MASS/color">2MASS Color</option>
+        <option value="P/allWISE/color">AllWISE Color</option>
+        <option value="P/WISE/W1">WISE W1 (3.4µm)</option>
+        <option value="P/WISE/W2">WISE W2 (4.6µm)</option>
+        <option value="P/WISE/W3">WISE W3 (12µm)</option>
+        <option value="P/WISE/W4">WISE W4 (22µm)</option>
+        <option value="P/GLIMPSE360">GLIMPSE360 Spitzer</option>
+      </optgroup>
+      <optgroup label="── UV / X-ray / γ ──">
+        <option value="P/GALEXGR6/AIS/color">GALEX UV</option>
+        <option value="P/XMM/EPIC">XMM EPIC X-ray</option>
+        <option value="P/Fermi/color">Fermi LAT Gamma</option>
+      </optgroup>
+      <optgroup label="── Radio / CMB ──">
+        <option value="P/HASLAM408">Haslam 408 MHz Radio</option>
+        <option value="P/PLANCK/R2/LFI">Planck CMB</option>
+      </optgroup>
+      <optgroup label="── SIMG.DE · NSNS DR0.2 ──">
+        <option value="NSNS:ohs8">NSNS OHS — [OIII]+Hα+[SII]</option>
+        <option value="NSNS:hbr8">NSNS HBR — Hα+Blue+Red continuum</option>
+        <option value="NSNS:rgb8">NSNS RGB — true color</option>
+        <option value="NSNS:halpha8">NSNS Hα only</option>
+        <option value="NSNS:oiii8">NSNS [OIII] only</option>
+        <option value="NSNS:sii8">NSNS [SII] only</option>
+      </optgroup>
+    </select>
+    <button class="btn on" id="btn-add-layer">＋ Layer</button>
+    <div class="sep"></div>
+    <button class="btn" id="btn-import-img">📂 Import images</button>
+    <button class="btn" id="btn-add-manual">＋ Add manual</button>
+    <input type="file" id="file-img" accept=".jpg,.jpeg,.png,.tif,.tiff,.fits,.fit,.xisf" multiple style="display:none">
+    <div class="sep"></div>
+    <button class="btn" id="btn-import-json">↑ Import session</button>
+    <button class="btn" id="btn-export-json">↓ Export session</button>
+    <input type="file" id="file-json" accept=".json" style="display:none">
+    <div class="sep"></div>
+    <button class="btn" id="btn-goto">⊕ Go to</button>
+    <div id="stat">
+      <span><span class="sv" id="img-ct">0</span> images</span>
+      <span>Sky: <span class="sv" id="cov-pct">0.000%</span></span>
+      <div id="covb"><div id="covf" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- Overlay toolbar -->
+  <div id="tb-overlays">
+    <span class="lbl">Show:</span>
+    <button class="btn on" id="tog-img">⬜ Footprints</button>
+    <button class="btn on" id="tog-con">✦ Const. lines</button>
+    <button class="btn on" id="tog-bdr">⬡ Borders</button>
+    <button class="btn on" id="tog-lbl">Ⓐ Const. labels</button>
+    <button class="btn on" id="tog-mes">M Messier</button>
+    <button class="btn on" id="tog-cal">C Caldwell</button>
+    <button class="btn on" id="tog-upimg">🖼 Image overlays</button>
+    <div class="sep"></div>
+    <div class="sl-row"><label>Footprints</label><input type="range" id="sl-img" min="0" max="100" value="80"><span class="sl-val" id="sv-img">80%</span></div>
+    <div class="sl-row"><label>Const.</label><input type="range" id="sl-con" min="0" max="100" value="45"><span class="sl-val" id="sv-con">45%</span></div>
+    <div class="sl-row"><label>Borders</label><input type="range" id="sl-bdr" min="0" max="100" value="30"><span class="sl-val" id="sv-bdr">30%</span></div>
+    <div class="sl-row"><label>DSO</label><input type="range" id="sl-dso" min="0" max="100" value="80"><span class="sl-val" id="sv-dso">80%</span></div>
+  </div>
+
+  <!-- Main area -->
+  <div id="main">
+    <div id="map-wrap">
+      <div id="ald"></div>
+      <canvas id="ovc"></canvas>
+      <div id="img-canvas-wrap"></div>
+      <div id="tip"></div>
+      <div id="dropzone">
+        <div class="dz-icon">🔭</div>
+        <div>Drop FITS, XISF, JPEG, PNG or TIFF files here</div>
+        <div style="font-size:11px;color:#445577">They'll be plate-solved automatically</div>
+      </div>
+      <!-- HUD -->
+      <div id="hud">
+        <div id="hud-left"><span id="fovi">FoV: —</span></div>
+        <div id="hud-right">
+          <div class="coord-field">
+            <span>RA</span>
+            <input class="coord-input" id="hud-ra" type="text" value="—" title="Click to enter RA (h m s or decimal hours)">
+          </div>
+          <div class="coord-field">
+            <span>Dec</span>
+            <input class="coord-input" id="hud-dec" type="text" value="—" title="Click to enter Dec (d m s or decimal degrees)">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right panel -->
+    <div id="rpanel">
+      <div id="rpanel-tabs">
+        <div class="ptab active" data-tab="layers">Survey Layers</div>
+        <div class="ptab" data-tab="images">My Images</div>
+      </div>
+      <div id="rpanel-body">
+        <!-- dynamically filled -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add manual image modal -->
+<div class="modal-bg" id="adm-modal">
+  <div class="modal">
+    <h3>Add imaged region manually</h3>
+    <div class="form-row"><label>Name / target</label><input id="f-name" type="text" placeholder="e.g. Orion Nebula M42"></div>
+    <div class="form-grid">
+      <div class="form-row"><label>RA (decimal hours 0–24)</label><input id="f-ra" type="number" step="0.0001" placeholder="5.5833"></div>
+      <div class="form-row"><label>Dec (degrees −90 to +90)</label><input id="f-dec" type="number" step="0.001" placeholder="-5.391"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row"><label>Frame width (°)</label><input id="f-w" type="number" step="0.01" placeholder="2.5"></div>
+      <div class="form-row"><label>Frame height (°)</label><input id="f-h" type="number" step="0.01" placeholder="2.0"></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row"><label>Rotation (°)</label><input id="f-rot" type="number" step="0.1" value="0"></div>
+      <div class="form-row"><label>Filter / note</label><input id="f-flt" type="text" placeholder="Ha, Lum, RGB…"></div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-sec" id="adm-cancel">Cancel</button>
+      <button class="btn-prim" id="adm-ok">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add survey layer modal -->
+<div class="modal-bg" id="layer-modal">
+  <div class="modal">
+    <h3>Add survey layer</h3>
+    <div class="form-row">
+      <label>Survey</label>
+      <select id="layer-surv-sel">
+        <optgroup label="── Optical ──">
+          <option value="P/DSS2/color">DSS2 Color</option>
+          <option value="P/DSS2/red">DSS2 Red</option>
+          <option value="P/DSS2/blue">DSS2 Blue</option>
+          <option value="P/PanSTARRS/DR1/color-z-zg-g">PanSTARRS DR1</option>
+          <option value="P/DECaLS/DR5/color">DECaLS DR5</option>
+          <option value="P/SDSS9/color">SDSS9 Color</option>
+        </optgroup>
+        <optgroup label="── Near-IR / Mid-IR ──">
+          <option value="P/2MASS/color">2MASS Color</option>
+          <option value="P/allWISE/color">AllWISE Color</option>
+          <option value="P/WISE/W1">WISE W1 (3.4µm)</option>
+          <option value="P/WISE/W2">WISE W2 (4.6µm)</option>
+          <option value="P/WISE/W3">WISE W3 (12µm)</option>
+          <option value="P/WISE/W4">WISE W4 (22µm)</option>
+          <option value="P/GLIMPSE360">GLIMPSE360 Spitzer</option>
+        </optgroup>
+        <optgroup label="── UV / X-ray / γ ──">
+          <option value="P/GALEXGR6/AIS/color">GALEX UV</option>
+          <option value="P/XMM/EPIC">XMM EPIC X-ray</option>
+          <option value="P/Fermi/color">Fermi LAT Gamma</option>
+        </optgroup>
+        <optgroup label="── Radio / CMB ──">
+          <option value="P/HASLAM408">Haslam 408 MHz Radio</option>
+          <option value="P/PLANCK/R2/LFI">Planck CMB</option>
+        </optgroup>
+        <optgroup label="── SIMG.DE · NSNS DR0.2 ──">
+          <option value="NSNS:ohs8">NSNS OHS — [OIII]+Hα+[SII]</option>
+          <option value="NSNS:hbr8">NSNS HBR — Hα+Blue+Red</option>
+          <option value="NSNS:rgb8">NSNS RGB — true color</option>
+          <option value="NSNS:halpha8">NSNS Hα only</option>
+          <option value="NSNS:oiii8">NSNS [OIII] only</option>
+          <option value="NSNS:sii8">NSNS [SII] only</option>
+        </optgroup>
+      </select>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-sec" id="layer-cancel">Cancel</button>
+      <button class="btn-prim" id="layer-ok">Add layer</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script>
+/* ═══════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════ */
+const NSNS = 'https://www.simg.de/nebulae3/dr0_2/';
+const NOVA = 'https://nova.astrometry.net';
+
+let aladin = null, aladinReady = false;
+let userImages = [];   // plate-solved / manual image footprints
+let surveyLayers = []; // extra survey layers
+let selectedImg = null, hoveredImg = null;
+let currentTab = 'layers';
+let apiKey = localStorage.getItem('nova_api_key') || '';
+let vis = {img:true,con:true,bdr:true,lbl:true,mes:true,cal:true,upimg:true};
+let opa = {img:.8,con:.45,bdr:.3,lbl:.7,dso:.8};
+let ovc, octx, wW=0, wH=0;
+let solveQueue = [];
+
+/* ═══════════════════════════════════════════
+   CONST / DSO DATA
+═══════════════════════════════════════════ */
+const CONST_LINES=[
+  {n:'Orion',s:[[[83.82,-5.39],[81.28,6.35]],[[83.82,-5.39],[84.05,-1.20]],[[84.05,-1.20],[81.28,6.35]],[[84.05,-1.20],[85.19,-1.94]],[[85.19,-1.94],[88.79,7.41]],[[83.82,-5.39],[76.63,-5.60]],[[76.63,-5.60],[74.64,-8.20]],[[74.64,-8.20],[78.63,-8.20]],[[78.63,-8.20],[80.44,-9.67]]]},
+  {n:'Ursa Major',s:[[[165.93,61.75],[178.46,53.69]],[[178.46,53.69],[183.86,57.03]],[[183.86,57.03],[193.51,55.96]],[[193.51,55.96],[200.98,54.93]],[[200.98,54.93],[206.89,49.31]],[[206.89,49.31],[210.02,54.06]],[[210.02,54.06],[200.98,54.93]]]},
+  {n:'Cassiopeia',s:[[[2.29,59.15],[7.66,56.54]],[[7.66,56.54],[14.18,60.72]],[[14.18,60.72],[21.45,68.66]],[[21.45,68.66],[28.60,63.67]]]},
+  {n:'Leo',s:[[[152.09,11.97],[154.99,19.84]],[[154.99,19.84],[158.06,26.01]],[[154.99,19.84],[168.53,20.52]],[[168.53,20.52],[177.26,14.57]],[[168.53,20.52],[170.28,23.77]],[[152.09,11.97],[148.19,26.00]],[[148.19,26.00],[154.99,19.84]]]},
+  {n:'Scorpius',s:[[[240.08,-19.80],[241.36,-22.62]],[[241.36,-22.62],[243.59,-26.43]],[[243.59,-26.43],[244.58,-28.22]],[[244.58,-28.22],[245.30,-29.83]],[[245.30,-29.83],[247.35,-26.11]],[[247.35,-26.11],[252.54,-25.59]],[[252.54,-25.59],[253.08,-37.10]],[[253.08,-37.10],[255.98,-33.69]],[[255.98,-33.69],[262.69,-37.29]]]},
+  {n:'Cygnus',s:[[[305.56,40.26],[310.36,45.28]],[[310.36,45.28],[311.55,33.97]],[[311.55,33.97],[318.23,38.05]],[[318.23,38.05],[329.38,51.72]],[[310.36,45.28],[327.72,62.59]],[[327.72,62.59],[340.75,58.20]]]},
+  {n:'Lyra',s:[[[279.23,38.78],[282.52,32.69]],[[282.52,32.69],[284.74,33.36]],[[284.74,33.36],[283.63,36.90]],[[283.63,36.90],[282.52,32.69]]]},
+  {n:'Perseus',s:[[[46.00,38.84],[52.27,47.79]],[[52.27,47.79],[56.22,48.19]],[[56.22,48.19],[51.08,49.86]],[[51.08,49.86],[52.27,47.79]],[[46.00,38.84],[39.29,31.88]]]},
+  {n:'Andromeda',s:[[[2.10,29.09],[10.13,35.62]],[[10.13,35.62],[17.43,41.08]],[[17.43,41.08],[24.14,47.04]],[[24.14,47.04],[33.17,48.63]]]},
+  {n:'Gemini',s:[[[99.43,16.40],[108.17,16.54]],[[108.17,16.54],[112.30,21.98]],[[112.30,21.98],[113.65,28.03]],[[99.43,16.40],[109.21,20.57]],[[109.21,20.57],[113.65,28.03]]]},
+  {n:'Taurus',s:[[[65.01,15.87],[67.16,18.95]],[[67.16,18.95],[68.98,15.63]],[[68.98,15.63],[67.16,18.95]],[[67.16,18.95],[69.94,28.61]],[[69.94,28.61],[83.18,28.61]]]},
+  {n:'Sagittarius',s:[[[276.04,-34.38],[279.53,-29.88]],[[279.53,-29.88],[283.82,-26.30]],[[283.82,-26.30],[285.65,-29.88]],[[285.65,-29.88],[286.74,-27.67]],[[286.74,-27.67],[283.82,-26.30]],[[283.82,-26.30],[283.52,-21.05]]]},
+  {n:'Virgo',s:[[[186.65,-0.58],[191.57,1.97]],[[191.57,1.97],[197.96,10.96]],[[197.96,10.96],[201.30,11.16]],[[197.96,10.96],[194.01,6.52]],[[194.01,6.52],[193.90,-5.99]]]},
+  {n:'Boötes',s:[[[211.67,19.18],[218.02,18.40]],[[218.02,18.40],[218.88,27.07]],[[218.88,27.07],[213.91,38.31]],[[213.91,38.31],[221.25,40.39]],[[221.25,40.39],[222.68,27.88]],[[222.68,27.88],[218.02,18.40]]]},
+  {n:'Hercules',s:[[[247.55,21.49],[257.19,24.84]],[[257.19,24.84],[258.76,31.60]],[[258.76,31.60],[255.07,36.81]],[[255.07,36.81],[257.19,24.84]],[[258.76,31.60],[264.87,46.31]],[[264.87,46.31],[269.15,37.25]]]},
+];
+const CONST_CENTERS=[
+  {n:'Orion',ra:83.8,dec:-5.4},{n:'Ursa Major',ra:185,dec:55},{n:'Cassiopeia',ra:14,dec:62},
+  {n:'Leo',ra:160,dec:15},{n:'Scorpius',ra:253,dec:-28},{n:'Cygnus',ra:310,dec:45},
+  {n:'Lyra',ra:283,dec:36},{n:'Aquila',ra:297,dec:5},{n:'Perseus',ra:52,dec:45},
+  {n:'Andromeda',ra:17,dec:41},{n:'Gemini',ra:108,dec:22},{n:'Taurus',ra:68,dec:20},
+  {n:'Sagittarius',ra:284,dec:-28},{n:'Virgo',ra:195,dec:2},{n:'Boötes',ra:219,dec:28},
+  {n:'Hercules',ra:258,dec:30},{n:'Aquarius',ra:337,dec:-10},{n:'Pisces',ra:10,dec:12},
+  {n:'Aries',ra:28,dec:21},{n:'Cancer',ra:130,dec:20},{n:'Capricornus',ra:322,dec:-18},
+  {n:'Corvus',ra:186,dec:-18},{n:'Draco',ra:250,dec:65},{n:'Hydra',ra:167,dec:-15},
+  {n:'Pegasus',ra:345,dec:20},{n:'Centaurus',ra:193,dec:-47},{n:'Canis Major',ra:104,dec:-22},
+  {n:'Lepus',ra:83,dec:-19},{n:'Eridanus',ra:55,dec:-30},{n:'Auriga',ra:90,dec:42},
+  {n:'Ophiuchus',ra:258,dec:-5},{n:'Corona Borealis',ra:233,dec:32},{n:'Libra',ra:231,dec:-15},
+  {n:'Piscis Austrinus',ra:340,dec:-30},{n:'Cetus',ra:27,dec:-10},{n:'Triangulum',ra:32,dec:32},
+  {n:'Lynx',ra:135,dec:47},{n:'Ursa Minor',ra:230,dec:77},{n:'Cepheus',ra:340,dec:72},
+  {n:'Lacerta',ra:335,dec:45},{n:'Vulpecula',ra:300,dec:24},{n:'Delphinus',ra:309,dec:13},
+  {n:'Scutum',ra:278,dec:-10},{n:'Sextans',ra:153,dec:-2},{n:'Crater',ra:172,dec:-15},
+  {n:'Coma Berenices',ra:187,dec:23},{n:'Canes Venatici',ra:196,dec:42},{n:'Leo Minor',ra:162,dec:33},
+  {n:'Monoceros',ra:109,dec:-3},{n:'Canis Minor',ra:113,dec:6},{n:'Columba',ra:84,dec:-35},
+  {n:'Puppis',ra:120,dec:-35},{n:'Vela',ra:135,dec:-45},{n:'Carina',ra:101,dec:-60},
+  {n:'Crux',ra:185,dec:-60},{n:'Centaurus',ra:193,dec:-47},{n:'Musca',ra:190,dec:-70},
+  {n:'Circinus',ra:220,dec:-63},{n:'Triangulum Australe',ra:251,dec:-65},{n:'Pavo',ra:286,dec:-66},
+  {n:'Grus',ra:333,dec:-45},{n:'Phoenix',ra:25,dec:-48},{n:'Sculptor',ra:15,dec:-32},
+  {n:'Fornax',ra:45,dec:-32},{n:'Horologium',ra:50,dec:-50},{n:'Reticulum',ra:63,dec:-63},
+  {n:'Dorado',ra:80,dec:-60},{n:'Pictor',ra:86,dec:-53},{n:'Antlia',ra:153,dec:-35},
+  {n:'Pyxis',ra:136,dec:-30},{n:'Indus',ra:312,dec:-55},{n:'Microscopium',ra:310,dec:-37},
+  {n:'Tucana',ra:348,dec:-65},{n:'Hydrus',ra:50,dec:-70},{n:'Octans',ra:0,dec:-88},
+  {n:'Apus',ra:255,dec:-75},{n:'Mensa',ra:95,dec:-77},{n:'Volans',ra:128,dec:-70},
+  {n:'Sagitta',ra:296,dec:18},{n:'Equuleus',ra:317,dec:8},{n:'Serpens',ra:238,dec:8},
+  {n:'Norma',ra:246,dec:-50},{n:'Ara',ra:264,dec:-57},{n:'Corona Australis',ra:279,dec:-41},
+  {n:'Telescopium',ra:283,dec:-52},{n:'Lupus',ra:231,dec:-43},
+];
+const DSO_COLORS={Neb:'#ff8844',PN:'#44ccff',GC:'#ffdd44',OC:'#88ff88',SNR:'#ff5555',Gal:'#cc88ff'};
+const MESSIER=[
+  {id:'M1',name:'Crab Nebula',ra:83.63,dec:22.01,type:'SNR'},
+  {id:'M8',name:'Lagoon Nebula',ra:270.92,dec:-24.38,type:'Neb'},
+  {id:'M13',name:'Hercules Cluster',ra:250.42,dec:36.46,type:'GC'},
+  {id:'M16',name:'Eagle Nebula',ra:274.70,dec:-13.81,type:'Neb'},
+  {id:'M17',name:'Omega Nebula',ra:275.20,dec:-16.18,type:'Neb'},
+  {id:'M20',name:'Trifid Nebula',ra:270.63,dec:-23.03,type:'Neb'},
+  {id:'M27',name:'Dumbbell Nebula',ra:299.90,dec:22.72,type:'PN'},
+  {id:'M31',name:'Andromeda Galaxy',ra:10.68,dec:41.27,type:'Gal'},
+  {id:'M33',name:'Triangulum Galaxy',ra:23.46,dec:30.66,type:'Gal'},
+  {id:'M35',name:'Open Cluster',ra:92.27,dec:24.34,type:'OC'},
+  {id:'M42',name:'Orion Nebula',ra:83.82,dec:-5.39,type:'Neb'},
+  {id:'M44',name:'Beehive Cluster',ra:130.08,dec:19.62,type:'OC'},
+  {id:'M45',name:'Pleiades',ra:56.75,dec:24.12,type:'OC'},
+  {id:'M51',name:'Whirlpool Galaxy',ra:202.47,dec:47.20,type:'Gal'},
+  {id:'M57',name:'Ring Nebula',ra:283.40,dec:33.03,type:'PN'},
+  {id:'M63',name:'Sunflower Galaxy',ra:198.96,dec:42.03,type:'Gal'},
+  {id:'M74',name:'Phantom Galaxy',ra:24.17,dec:15.78,type:'Gal'},
+  {id:'M76',name:'Little Dumbbell',ra:25.58,dec:51.58,type:'PN'},
+  {id:'M77',name:'Spiral Galaxy',ra:40.67,dec:-0.01,type:'Gal'},
+  {id:'M78',name:'Reflection Neb.',ra:86.68,dec:0.08,type:'Neb'},
+  {id:'M81',name:'Bode\'s Galaxy',ra:148.89,dec:69.07,type:'Gal'},
+  {id:'M82',name:'Cigar Galaxy',ra:148.97,dec:69.68,type:'Gal'},
+  {id:'M83',name:'Southern Pinwheel',ra:204.25,dec:-29.87,type:'Gal'},
+  {id:'M97',name:'Owl Nebula',ra:168.70,dec:55.02,type:'PN'},
+  {id:'M101',name:'Pinwheel Galaxy',ra:210.80,dec:54.35,type:'Gal'},
+  {id:'M104',name:'Sombrero Galaxy',ra:189.99,dec:-11.62,type:'Gal'},
+];
+const CALDWELL=[
+  {id:'C6',name:"Cat's Eye Nebula",ra:269.64,dec:66.63,type:'PN'},
+  {id:'C11',name:'Bubble Nebula',ra:350.18,dec:61.20,type:'Neb'},
+  {id:'C12',name:'Fireworks Galaxy',ra:308.72,dec:60.15,type:'Gal'},
+  {id:'C14',name:'h+χ Persei',ra:34.75,dec:57.13,type:'OC'},
+  {id:'C20',name:'North America Neb.',ra:314.75,dec:44.35,type:'Neb'},
+  {id:'C27',name:'Crescent Nebula',ra:303.10,dec:38.35,type:'Neb'},
+  {id:'C30',name:'NGC 7331',ra:339.27,dec:34.42,type:'Gal'},
+  {id:'C31',name:'Flaming Star Neb.',ra:77.75,dec:34.27,type:'Neb'},
+  {id:'C33',name:'Eastern Veil',ra:313.40,dec:31.72,type:'SNR'},
+  {id:'C34',name:'Western Veil',ra:312.73,dec:30.71,type:'SNR'},
+  {id:'C39',name:'Eskimo Nebula',ra:112.29,dec:20.91,type:'PN'},
+  {id:'C49',name:'Rosette Cluster',ra:97.98,dec:4.93,type:'OC'},
+  {id:'C50',name:'Rosette Nebula',ra:97.90,dec:5.00,type:'Neb'},
+  {id:'C63',name:'Helix Nebula',ra:337.41,dec:-20.84,type:'PN'},
+  {id:'C77',name:'Centaurus A',ra:201.37,dec:-43.02,type:'Gal'},
+  {id:'C80',name:'Omega Centauri',ra:201.70,dec:-47.48,type:'GC'},
+  {id:'C92',name:'Eta Carinae Neb.',ra:161.26,dec:-59.68,type:'Neb'},
+  {id:'C5',name:'IC 342',ra:56.70,dec:68.10,type:'Gal'},
+  {id:'C9',name:'Skull Nebula',ra:11.74,dec:-11.88,type:'PN'},
+];
+
+/* ═══════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════ */
+function w2p(ra_deg, dec){
+  if(!aladin||!aladinReady) return null;
+  try{const p=aladin.world2pix(ra_deg,dec);if(!p||isNaN(p[0]))return null;return{x:p[0],y:p[1]};}
+  catch{return null;}
+}
+function p2w(sx,sy){
+  if(!aladin) return null;
+  try{const r=aladin.pix2world(sx,sy);if(!r)return null;return{ra:r[0],dec:r[1]};}
+  catch{return null;}
+}
+function degToHMS(ra_deg){
+  const h=ra_deg/15;
+  const hh=Math.floor(h);
+  const mm=Math.floor((h-hh)*60);
+  const ss=((h-hh)*60-mm)*60;
+  return `${String(hh).padStart(2,'0')}h ${String(mm).padStart(2,'0')}m ${ss.toFixed(1).padStart(4,'0')}s`;
+}
+function degToDMS(dec){
+  const sign=dec<0?'-':'+';
+  const abs=Math.abs(dec);
+  const dd=Math.floor(abs);
+  const mm=Math.floor((abs-dd)*60);
+  const ss=((abs-dd)*60-mm)*60;
+  return `${sign}${String(dd).padStart(2,'0')}° ${String(mm).padStart(2,'0')}′ ${ss.toFixed(1).padStart(4,'0')}″`;
+}
+function parseRA(s){
+  s=s.trim();
+  if(/^\d+(\.\d+)?$/.test(s)) return parseFloat(s)*15;
+  const m=s.match(/(\d+)[h\s:]\s*(\d+)[m\s:]\s*([\d.]+)/);
+  if(m) return (parseFloat(m[1])+(parseFloat(m[2])+parseFloat(m[3])/60)/60)*15;
+  return NaN;
+}
+function parseDec(s){
+  s=s.trim();
+  if(/^[+-]?\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+  const m=s.match(/([+-]?\d+)[d°\s:]\s*(\d+)[m′\s:]\s*([\d.]+)/);
+  if(m){const sign=parseFloat(m[1])<0?-1:1;return sign*(Math.abs(parseFloat(m[1]))+(parseFloat(m[2])+parseFloat(m[3])/60)/60);}
+  return NaN;
+}
+function makeid(){return Math.random().toString(36).slice(2,8);}
+function surveyLabel(id){
+  const map={
+    'P/DSS2/color':'DSS2 Color','P/DSS2/red':'DSS2 Red','P/DSS2/blue':'DSS2 Blue',
+    'P/PanSTARRS/DR1/color-z-zg-g':'PanSTARRS DR1','P/DECaLS/DR5/color':'DECaLS DR5',
+    'P/SDSS9/color':'SDSS9','P/2MASS/color':'2MASS','P/allWISE/color':'AllWISE',
+    'P/WISE/W1':'WISE W1','P/WISE/W2':'WISE W2','P/WISE/W3':'WISE W3','P/WISE/W4':'WISE W4',
+    'P/GLIMPSE360':'GLIMPSE360','P/GALEXGR6/AIS/color':'GALEX UV','P/XMM/EPIC':'XMM X-ray',
+    'P/Fermi/color':'Fermi γ','P/HASLAM408':'Haslam 408','P/PLANCK/R2/LFI':'Planck CMB',
+    'NSNS:ohs8':'NSNS OHS','NSNS:hbr8':'NSNS HBR','NSNS:rgb8':'NSNS RGB',
+    'NSNS:halpha8':'NSNS Hα','NSNS:oiii8':'NSNS [OIII]','NSNS:sii8':'NSNS [SII]',
+  };
+  return map[id]||id;
+}
+const LAYER_COLORS=['#3a7aee','#ee7a3a','#3aee7a','#ee3a7a','#7a3aee','#eee03a','#3aeee0'];
+
+/* ═══════════════════════════════════════════
+   SURVEY LAYER SYSTEM — native Aladin Lite v3 API
+   Uses aladin.setBaseImageLayer / setOverlayImageLayer
+   and the real HpxImageSurvey tonal methods:
+   survey.setOpacity / setContrast / setSaturation /
+   setBrightness / setGamma / setColormap / setCuts
+═══════════════════════════════════════════ */
+
+// Build (or fetch cached) HpxImageSurvey object for a given survey id string.
+const surveyObjCache = {};
+function getOrCreateSurveyObj(survId){
+  if(surveyObjCache[survId]) return surveyObjCache[survId];
+  let obj;
+  if(survId.startsWith('NSNS:')){
+    const id = survId.replace('NSNS:','');
+    obj = aladin.createImageSurvey('NSNS_'+id,'NSNS '+id,NSNS+id,'equatorial',8,{imgFormat:'jpg'});
+  } else {
+    obj = aladin.newImageSurvey(survId);
+  }
+  surveyObjCache[survId]=obj;
+  return obj;
+}
+
+// Apply opacity / contrast / saturation / brightness / gamma to a real HpxImageSurvey
+function applySurveyTone(surveyObj, layer){
+  if(!surveyObj) return;
+  try{ if(surveyObj.setOpacity) surveyObj.setOpacity((layer.opacity!==undefined?layer.opacity:100)/100); }catch(e){}
+  try{ if(surveyObj.setContrast) surveyObj.setContrast(((layer.contrast!==undefined?layer.contrast:100)-100)/100); }catch(e){}
+  try{ if(surveyObj.setSaturation) surveyObj.setSaturation(((layer.saturation!==undefined?layer.saturation:100)-100)/100); }catch(e){}
+  try{ if(surveyObj.setBrightness) surveyObj.setBrightness(((layer.brightness!==undefined?layer.brightness:100)-100)/100); }catch(e){}
+  try{ if(surveyObj.setGamma && layer.gamma) surveyObj.setGamma(layer.gamma); }catch(e){}
+  try{
+    if(surveyObj.setColormap && layer.stretch && layer.stretch!=='linear'){
+      surveyObj.setColormap('native',{stretch:layer.stretch});
+    }
+  }catch(e){}
+}
+
+function refreshMainSurvey(){
+  if(!aladin) return;
+  const survId = document.getElementById('surv-sel').value;
+  const obj = getOrCreateSurveyObj(survId);
+  if(aladin.setBaseImageLayer) aladin.setBaseImageLayer(obj);
+  else aladin.setImageSurvey(obj);
+  mainSurveyObj = obj;
+  applySurveyTone(obj, mainLayerParams);
+}
+
+function refreshOverlayLayer(layer){
+  if(!aladin) return;
+  const obj = getOrCreateSurveyObj(layer.survId);
+  try{ aladin.setOverlayImageLayer(obj, layer.id); }catch(e){}
+  applySurveyTone(obj, layer);
+  layer._obj = obj;
+  return obj;
+}
+
+let mainSurveyObj = null;
+let mainLayerParams = {opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',gamma:1};
+
+/* ═══════════════════════════════════════════
+   STRETCH FUNCTIONS (for uploaded images)
+═══════════════════════════════════════════ */
+function applyStretch(imageData, mode, bp=0, wp=1, gamma=1){
+  const d=imageData.data, len=d.length;
+  for(let i=0;i<len;i+=4){
+    for(let c=0;c<3;c++){
+      let v=d[i+c]/255;
+      // clip
+      v=Math.max(0,Math.min(1,(v-bp)/(wp-bp+1e-9)));
+      // stretch
+      if(mode==='log') v=Math.log1p(v*9)/Math.log(10);
+      else if(mode==='sqrt') v=Math.sqrt(v);
+      else if(mode==='asinh') v=Math.asinh(v*3)/Math.asinh(3);
+      else if(mode==='histeq'){ /* linear passthrough — proper HE needs histogram */ }
+      // gamma
+      if(gamma!==1) v=Math.pow(Math.max(0,v),1/gamma);
+      d[i+c]=Math.round(Math.max(0,Math.min(255,v*255)));
+    }
+  }
+  return imageData;
+}
+
+/* ═══════════════════════════════════════════
+   NATIVE ALADIN OVERLAYS — constellation lines,
+   borders, and Messier/Caldwell catalogs, built with
+   A.graphicOverlay / A.polyline / A.catalog / A.marker
+   per the official Aladin Lite v3 API.
+═══════════════════════════════════════════ */
+let constLineOverlay=null, constBorderOverlay=null, mesCatalog=null, calCatalog=null;
+
+function buildNativeOverlays(){
+  // Constellation lines
+  constLineOverlay = A.graphicOverlay({color:'#3366cc', lineWidth:1, name:'Constellation lines'});
+  aladin.addOverlay(constLineOverlay);
+  for(const con of CONST_LINES){
+    for(const seg of con.s){
+      constLineOverlay.add(A.polyline([[seg[0][0],seg[0][1]],[seg[1][0],seg[1][1]]]));
+    }
+  }
+
+  // Constellation borders (simplified boxes)
+  constBorderOverlay = A.graphicOverlay({color:'#4455aa', lineWidth:1, name:'Constellation borders'});
+  aladin.addOverlay(constBorderOverlay);
+  const boxes=[
+    {ra1:60,ra2:93,d1:-12,d2:22},{ra1:294,ra2:342,d1:35,d2:57},
+    {ra1:0,ra2:28,d1:50,d2:72},{ra1:148,ra2:178,d1:-1,d2:32},
+    {ra1:237,ra2:275,d1:-8,d2:-45},
+  ];
+  for(const b of boxes){
+    constBorderOverlay.add(A.polyline([[b.ra1,b.d1],[b.ra2,b.d1],[b.ra2,b.d2],[b.ra1,b.d2],[b.ra1,b.d1]]));
+  }
+
+  // Messier catalog
+  mesCatalog = A.catalog({name:'Messier', color:'#ffdd44', sourceSize:10, shape:'circle', labelColumn:'id', labelColor:'#ffdd44', labelFont:'10px sans-serif'});
+  aladin.addCatalog(mesCatalog);
+  mesCatalog.addSources(MESSIER.map(o=>A.source(o.ra,o.dec,{id:o.id,name:o.name,type:o.type})));
+
+  // Caldwell catalog
+  calCatalog = A.catalog({name:'Caldwell', color:'#88ccff', sourceSize:10, shape:'square', labelColumn:'id', labelColor:'#88ccff', labelFont:'10px sans-serif'});
+  aladin.addCatalog(calCatalog);
+  calCatalog.addSources(CALDWELL.map(o=>A.source(o.ra,o.dec,{id:o.id,name:o.name,type:o.type})));
+}
+
+function syncNativeOverlayVisibility(){
+  // Aladin Lite overlay/catalog objects expose show()/hide() — use them if present, else fall back to opacity tricks
+  const toggle=(obj,on)=>{
+    if(!obj) return;
+    if(on && obj.show) obj.show();
+    else if(!on && obj.hide) obj.hide();
+  };
+  toggle(constLineOverlay, vis.con);
+  toggle(constBorderOverlay, vis.bdr);
+  toggle(mesCatalog, vis.mes);
+  toggle(calCatalog, vis.cal);
+}
+function redraw(){
+  if(!octx) return;
+  octx.clearRect(0,0,wW,wH);
+  // Constellation lines, borders, Messier & Caldwell are now native Aladin
+  // graphicOverlay / catalog objects (A.polyline, A.catalog) and render
+  // themselves — see buildNativeOverlays() / syncNativeOverlayVisibility().
+  if(vis.lbl) drawConstLabels();
+  if(vis.img) drawFootprints();
+  if(vis.upimg) drawUploadedImages();
+  updateHUD();
+}
+
+// drawBorders/drawConstLines/drawDSO removed — replaced by native
+// Aladin Lite overlay objects (A.polyline graphicOverlay + A.catalog),
+// built once in buildNativeOverlays() and toggled via show()/hide().
+
+function drawConstLabels(){
+  octx.save();octx.globalAlpha=opa.lbl;
+  octx.font='11px sans-serif';octx.textAlign='center';octx.textBaseline='middle';
+  const seen=new Set();
+  for(const c of CONST_CENTERS){
+    if(seen.has(c.n)) continue;
+    const p=w2p(c.ra,c.dec);
+    if(!p||p.x<0||p.x>wW||p.y<0||p.y>wH) continue;
+    octx.fillStyle='rgba(80,100,200,0.85)';
+    octx.fillText(c.n.toUpperCase(),p.x,p.y);
+    seen.add(c.n);
+  }
+  octx.restore();
+}
+
+// drawDSO removed — Messier/Caldwell objects now rendered as native
+// Aladin A.catalog sources with labelColumn, see buildNativeOverlays().
+
+function getScreenCorners(img){
+  const hw=img.width/2,hh=img.height/2;
+  const ang=(img.rotation||0)*Math.PI/180;
+  const cos=Math.cos(ang),sin=Math.sin(ang);
+  const cDec=Math.cos(img.dec*Math.PI/180)||0.001;
+  const pts=[];
+  for(const [lx,ly] of [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]]){
+    const rx=cos*lx-sin*ly,ry=sin*lx+cos*ly;
+    const ra=(img.ra+(rx/cDec)/15)*15;
+    const dec=img.dec+ry;
+    const p=w2p(ra,dec);
+    if(!p) return null;
+    pts.push(p);
+  }
+  return pts;
+}
+
+function drawFootprints(){
+  octx.save();octx.globalAlpha=opa.img;
+  for(const img of userImages){
+    if(!img.ra&&img.ra!==0) continue;
+    const pts=getScreenCorners(img);
+    if(!pts) continue;
+    const isSel=img===selectedImg,isHov=img===hoveredImg;
+    octx.beginPath();octx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++) octx.lineTo(pts[i].x,pts[i].y);
+    octx.closePath();
+    octx.fillStyle=isSel?'rgba(80,150,255,0.22)':isHov?'rgba(60,130,220,0.16)':'rgba(40,90,200,0.10)';
+    octx.fill();
+    octx.strokeStyle=isSel?'#6aadff':isHov?'#5a9aee':'#2a6acc';
+    octx.lineWidth=isSel?2:isHov?1.5:1;
+    octx.setLineDash(isSel?[]:[4,3]);
+    octx.stroke();octx.setLineDash([]);
+    const cx=pts.reduce((s,p)=>s+p.x,0)/4;
+    const cy=pts.reduce((s,p)=>s+p.y,0)/4;
+    const bw=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);
+    if(bw>45){
+      octx.fillStyle=isSel||isHov?'#aaccff':'#5577aa';
+      octx.font=`${Math.min(12,Math.max(9,bw/8))}px sans-serif`;
+      octx.textAlign='center';octx.textBaseline='middle';
+      octx.fillText(img.name,cx,cy);
+    }
+  }
+  octx.restore();
+}
+
+/* ── Uploaded image canvas overlays ── */
+const imgCanvasMap = {}; // id -> {canvas, offscreen}
+
+function drawUploadedImages(){
+  for(const img of userImages){
+    if(!img.imageData||!img.ra&&img.ra!==0) continue;
+    if(!img.visible) continue;
+    drawImageOverlay(img);
+  }
+}
+
+function drawImageOverlay(img){
+  if(!img.imageData) return;
+  const pts = getScreenCorners(img);
+  if(!pts) return;
+
+  // Get or create canvas for this image
+  if(!imgCanvasMap[img.id]){
+    const c=document.createElement('canvas');
+    c.className='img-layer-canvas';
+    c.style.position='absolute';c.style.top='0';c.style.left='0';
+    c.style.width='100%';c.style.height='100%';
+    c.style.pointerEvents='none';
+    c.style.mixBlendMode = img.blendMode||'normal';
+    document.getElementById('img-canvas-wrap').appendChild(c);
+    imgCanvasMap[img.id]={canvas:c};
+  }
+  const entry=imgCanvasMap[img.id];
+  const c=entry.canvas;
+  c.width=wW;c.height=wH;
+  const cx2=c.getContext('2d');
+  cx2.clearRect(0,0,wW,wH);
+
+  // Apply opacity + filter
+  cx2.globalAlpha=(img.opacity||100)/100;
+  cx2.filter=buildAladinFilter({brightness:img.brightness,contrast:img.contrast,saturation:img.saturation});
+
+  // Perspective transform: warp from image rect to sky polygon
+  // We use a simple affine approximation via canvas transform
+  const [p0,p1,p2,p3]=pts;
+  // Use p0=top-left, p1=top-right, p2=bottom-right, p3=bottom-left
+  const sw=img.imageData.width, sh=img.imageData.height;
+
+  // Draw to offscreen first with stretch applied
+  if(!entry.offscreen||entry.lastStretch!==`${img.stretch}${img.blackpoint}${img.whitepoint}${img.gamma}`){
+    const oc=new OffscreenCanvas(sw,sh);
+    const ox=oc.getContext('2d');
+    ox.putImageData(img.imageData,0,0);
+    const id2=ox.getImageData(0,0,sw,sh);
+    applyStretch(id2, img.stretch||'linear', img.blackpoint||0, img.whitepoint||1, img.gamma||1);
+    ox.putImageData(id2,0,0);
+    entry.offscreen=oc;
+    entry.lastStretch=`${img.stretch}${img.blackpoint}${img.whitepoint}${img.gamma}`;
+  }
+
+  // Compute affine matrix from corners
+  cx2.save();
+  cx2.beginPath();
+  cx2.moveTo(p0.x,p0.y);cx2.lineTo(p1.x,p1.y);cx2.lineTo(p2.x,p2.y);cx2.lineTo(p3.x,p3.y);
+  cx2.closePath();cx2.clip();
+
+  // Simple affine: map top-left->p0, top-right->p1, bottom-right->p2
+  const a00=(p1.x-p0.x)/sw, a01=(p3.x-p0.x)/sh;
+  const a10=(p1.y-p0.y)/sw, a11=(p3.y-p0.y)/sh;
+  cx2.transform(a00,a10,a01,a11,p0.x,p0.y);
+  cx2.drawImage(entry.offscreen,0,0);
+  cx2.restore();
+
+  c.style.opacity=(img.opacity||100)/100;
+}
+
+function removeImageCanvas(id){
+  if(imgCanvasMap[id]){
+    imgCanvasMap[id].canvas.remove();
+    delete imgCanvasMap[id];
+  }
+}
+
+/* ═══════════════════════════════════════════
+   HUD RA/DEC
+═══════════════════════════════════════════ */
+function updateHUD(){
+  if(!aladin||!aladinReady) return;
+  try{
+    const fov=aladin.getFov()[0];
+    document.getElementById('fovi').textContent=`FoV: ${fov>=1?fov.toFixed(1)+'°':(fov*60).toFixed(1)+"'"}`;
+    const center=aladin.getRaDec();
+    if(center){
+      const raEl=document.getElementById('hud-ra');
+      const decEl=document.getElementById('hud-dec');
+      if(document.activeElement!==raEl) raEl.value=degToHMS(center[0]);
+      if(document.activeElement!==decEl) decEl.value=degToDMS(center[1]);
+    }
+  }catch{}
+}
+
+document.getElementById('hud-ra').addEventListener('change',function(){
+  const ra=parseRA(this.value);
+  if(isNaN(ra)) return;
+  try{
+    const cur=aladin.getRaDec();
+    aladin.gotoRaDec(ra,cur[1]);
+  }catch{}
+});
+document.getElementById('hud-dec').addEventListener('change',function(){
+  const dec=parseDec(this.value);
+  if(isNaN(dec)) return;
+  try{
+    const cur=aladin.getRaDec();
+    aladin.gotoRaDec(cur[0],dec);
+  }catch{}
+});
+
+/* ═══════════════════════════════════════════
+   COVERAGE
+═══════════════════════════════════════════ */
+function computeCoverage(){
+  const GW=720,GH=360,px=new Uint8Array(GW*GH);
+  for(const img of userImages){
+    if(!img.ra&&img.ra!==0) continue;
+    const ca=Math.cos((img.rotation||0)*Math.PI/180),sa=Math.sin((img.rotation||0)*Math.PI/180);
+    const hw=img.width/2,hh=img.height/2;
+    const mRA=hw/Math.max(Math.cos(img.dec*Math.PI/180),.01)/15+1;
+    const mDec=hh+1;
+    const j0=Math.max(0,Math.floor((90-(img.dec+mDec))/(180/GH)));
+    const j1=Math.min(GH-1,Math.ceil((90-(img.dec-mDec))/(180/GH)));
+    for(let j=j0;j<=j1;j++){
+      const dec=90-(j+.5)*(180/GH),cD=Math.cos(dec*Math.PI/180)||.001;
+      const i0=Math.max(0,Math.floor((img.ra-mRA/cD)/(24/GW)));
+      const i1=Math.min(GW-1,Math.ceil((img.ra+mRA/cD)/(24/GW)));
+      for(let i=i0;i<=i1;i++){
+        const ra=(i+.5)*(24/GW);
+        const dr=(ra-img.ra)*15*cD,dd=dec-img.dec;
+        if(Math.abs(ca*dr+sa*dd)<=hw&&Math.abs(-sa*dr+ca*dd)<=hh) px[j*GW+i]=1;
+      }
+    }
+  }
+  let cov=0,tot=0;
+  for(let j=0;j<GH;j++){
+    const dec=90-(j+.5)*(180/GH),w=Math.cos(dec*Math.PI/180);
+    for(let i=0;i<GW;i++){tot+=w;if(px[j*GW+i])cov+=w;}
+  }
+  return tot>0?cov/tot*100:0;
+}
+
+function updateStats(){
+  document.getElementById('img-ct').textContent=userImages.length;
+  const p=computeCoverage();
+  document.getElementById('cov-pct').textContent=p.toFixed(3)+'%';
+  document.getElementById('covf').style.width=Math.min(p,100)+'%';
+}
+
+/* ═══════════════════════════════════════════
+   PANEL RENDERING
+═══════════════════════════════════════════ */
+function renderPanel(){
+  const body=document.getElementById('rpanel-body');
+  if(currentTab==='layers') renderLayersTab(body);
+  else renderImagesTab(body);
+}
+
+function renderLayersTab(body){
+  let html=`<div class="psec"><div class="psec-title">Active survey layers</div>`;
+  if(surveyLayers.length===0){
+    html+=`<div style="font-size:11px;color:var(--txt3);padding:8px 0">No extra layers added. The main survey (top bar) is always active.<br><br>Use <b style="color:var(--on)">＋ Layer</b> to add more surveys on top.</div>`;
+  }
+  for(const [i,layer] of surveyLayers.entries()){
+    const col=LAYER_COLORS[i%LAYER_COLORS.length];
+    html+=`<div class="layer-card ${layer.active?'active-layer':''}" data-lid="${layer.id}">
+      <div class="layer-header">
+        <div class="layer-dot" style="background:${col}"></div>
+        <div class="layer-name" title="${surveyLabel(layer.survId)}">${surveyLabel(layer.survId)}</div>
+        <span class="layer-vis" data-action="togglevis" data-lid="${layer.id}" title="Toggle visibility">${layer.visible!==false?'👁':'🚫'}</span>
+        <span class="layer-del" data-action="dellayer" data-lid="${layer.id}" title="Remove layer">✕</span>
+      </div>
+      <div class="ctrl-row"><label>Opacity</label><input type="range" min="0" max="100" value="${layer.opacity||100}" data-lid="${layer.id}" data-param="opacity"><span class="ctrl-val">${layer.opacity||100}%</span></div>
+      <div class="ctrl-row"><label>Brightness</label><input type="range" min="0" max="300" value="${layer.brightness||100}" data-lid="${layer.id}" data-param="brightness"><span class="ctrl-val">${layer.brightness||100}%</span></div>
+      <div class="ctrl-row"><label>Contrast</label><input type="range" min="0" max="400" value="${layer.contrast||100}" data-lid="${layer.id}" data-param="contrast"><span class="ctrl-val">${layer.contrast||100}%</span></div>
+      <div class="ctrl-row"><label>Saturation</label><input type="range" min="0" max="400" value="${layer.saturation||100}" data-lid="${layer.id}" data-param="saturation"><span class="ctrl-val">${layer.saturation||100}%</span></div>
+      <div class="ctrl-row"><label>Stretch</label>
+        <select data-lid="${layer.id}" data-param="stretch" style="flex:1;font-size:10px">
+          <option value="linear" ${(layer.stretch||'linear')==='linear'?'selected':''}>Linear</option>
+          <option value="sqrt" ${layer.stretch==='sqrt'?'selected':''}>Sqrt</option>
+          <option value="log" ${layer.stretch==='log'?'selected':''}>Log</option>
+          <option value="asinh" ${layer.stretch==='asinh'?'selected':''}>Asinh</option>
+        </select>
+      </div>
+      <div class="ctrl-row"><label>Blend</label>
+        <select data-lid="${layer.id}" data-param="blendMode" style="flex:1;font-size:10px">
+          <option value="normal" ${(layer.blendMode||'normal')==='normal'?'selected':''}>Normal</option>
+          <option value="screen" ${layer.blendMode==='screen'?'selected':''}>Screen</option>
+          <option value="multiply" ${layer.blendMode==='multiply'?'selected':''}>Multiply</option>
+          <option value="overlay" ${layer.blendMode==='overlay'?'selected':''}>Overlay</option>
+          <option value="lighten" ${layer.blendMode==='lighten'?'selected':''}>Lighten</option>
+          <option value="difference" ${layer.blendMode==='difference'?'selected':''}>Difference</option>
+        </select>
+      </div>
+      <div style="margin-top:5px">
+        <button class="btn" style="font-size:10px;padding:2px 7px" data-action="setmain" data-lid="${layer.id}">Set as main</button>
+      </div>
+    </div>`;
+  }
+  html+=`</div>
+  <div class="psec">
+    <div class="psec-title">Main survey controls</div>
+    <div class="ctrl-row"><label>Brightness</label><input type="range" id="main-brightness" min="0" max="300" value="100"><span class="ctrl-val" id="main-brightness-val">100%</span></div>
+    <div class="ctrl-row"><label>Contrast</label><input type="range" id="main-contrast" min="0" max="400" value="100"><span class="ctrl-val" id="main-contrast-val">100%</span></div>
+    <div class="ctrl-row"><label>Saturation</label><input type="range" id="main-saturation" min="0" max="400" value="100"><span class="ctrl-val" id="main-saturation-val">100%</span></div>
+    <div class="ctrl-row"><label>Stretch</label>
+      <select id="main-stretch" style="flex:1;font-size:10px">
+        <option value="linear">Linear</option>
+        <option value="sqrt">Sqrt</option>
+        <option value="pow2">Pow2</option>
+        <option value="log">Log</option>
+        <option value="asinh">Asinh</option>
+      </select>
+    </div>
+    <div style="font-size:9px;color:var(--txt3);margin-top:6px;line-height:1.5">Uses Aladin Lite's native HpxImageSurvey tonal API (setContrast/setSaturation/setBrightness/setColormap).</div>
+  </div>`;
+  body.innerHTML=html;
+  attachLayerEvents();
+}
+
+function attachLayerEvents(){
+  // Layer sliders and selects
+  document.querySelectorAll('.layer-card input[type=range], .layer-card select').forEach(el=>{
+    el.addEventListener('input',function(){
+      const lid=this.dataset.lid, param=this.dataset.param;
+      const layer=surveyLayers.find(l=>l.id===lid);
+      if(!layer) return;
+      layer[param]=this.type==='range'?parseInt(this.value):this.value;
+      const valEl=this.nextElementSibling;
+      if(valEl&&valEl.classList.contains('ctrl-val')&&this.type==='range') valEl.textContent=this.value+'%';
+      if(layer._obj) applySurveyTone(layer._obj, layer);
+      redraw();
+    });
+  });
+  // Toggle vis
+  document.querySelectorAll('[data-action=togglevis]').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const layer=surveyLayers.find(l=>l.id===el.dataset.lid);
+      if(layer){
+        layer.visible=!layer.visible;
+        if(layer._obj && layer._obj.setOpacity) layer._obj.setOpacity(layer.visible?(layer.opacity||100)/100:0);
+        renderPanel();
+      }
+    });
+  });
+  // Delete layer
+  document.querySelectorAll('[data-action=dellayer]').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const layer=surveyLayers.find(l=>l.id===el.dataset.lid);
+      if(layer){
+        try{ if(aladin.removeImageLayer) aladin.removeImageLayer(layer.id); else if(layer._obj && layer._obj.setOpacity) layer._obj.setOpacity(0); }catch(e){}
+      }
+      surveyLayers=surveyLayers.filter(l=>l.id!==el.dataset.lid);
+      renderPanel();
+    });
+  });
+  // Set as main
+  document.querySelectorAll('[data-action=setmain]').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const layer=surveyLayers.find(l=>l.id===el.dataset.lid);
+      if(!layer) return;
+      const sel=document.getElementById('surv-sel');
+      const hasOption = !!sel.querySelector(`option[value="${layer.survId}"]`);
+      if(hasOption) sel.value = layer.survId;
+      mainLayerParams = {opacity:layer.opacity,brightness:layer.brightness,contrast:layer.contrast,saturation:layer.saturation,stretch:layer.stretch,gamma:layer.gamma||1};
+      const obj = getOrCreateSurveyObj(layer.survId);
+      if(aladin.setBaseImageLayer) aladin.setBaseImageLayer(obj); else aladin.setImageSurvey(obj);
+      mainSurveyObj = obj;
+      applySurveyTone(obj, mainLayerParams);
+      renderPanel();
+    });
+  });
+  // Main controls — drive the real HpxImageSurvey via the native API
+  ['brightness','contrast','saturation'].forEach(param=>{
+    const sl=document.getElementById(`main-${param}`);
+    const vl=document.getElementById(`main-${param}-val`);
+    if(!sl) return;
+    sl.value = mainLayerParams[param]||100;
+    vl.textContent = sl.value+'%';
+    sl.addEventListener('input',()=>{
+      vl.textContent=sl.value+'%';
+      mainLayerParams[param]=parseInt(sl.value);
+      if(mainSurveyObj) applySurveyTone(mainSurveyObj, mainLayerParams);
+    });
+  });
+  const stretchSel = document.getElementById('main-stretch');
+  if(stretchSel){
+    stretchSel.value = mainLayerParams.stretch||'linear';
+    stretchSel.addEventListener('change',()=>{
+      mainLayerParams.stretch = stretchSel.value;
+      if(mainSurveyObj) applySurveyTone(mainSurveyObj, mainLayerParams);
+    });
+  }
+}
+
+function renderImagesTab(body){
+  let html=`<div class="psec"><div class="psec-title">Imaged regions (${userImages.length})</div>`;
+  if(userImages.length===0){
+    html+=`<div style="font-size:11px;color:var(--txt3);padding:8px 0">No images yet.<br><br>Import image files (FITS, XISF, JPEG, PNG, TIFF) or add a region manually.</div>`;
+  }
+  for(const img of userImages){
+    const status=img.solveStatus||'manual';
+    let badgeCls='badge-solved',badgeTxt='manual';
+    if(status==='solving'){badgeCls='badge-pending';badgeTxt='solving…';}
+    else if(status==='failed'){badgeCls='badge-failed';badgeTxt='failed';}
+    else if(status==='solved'){badgeCls='badge-solved';badgeTxt='solved';}
+    html+=`<div class="img-item${img===selectedImg?' selected':''}" data-iid="${img.id}">
+      <div class="img-item-header">
+        <div class="img-item-name" title="${img.name}">${img.name}</div>
+        <span class="img-badge ${badgeCls}">${badgeTxt}</span>
+        <span class="img-del" data-iid="${img.id}" title="Remove">✕</span>
+      </div>
+      <div class="img-item-meta">`;
+    if(img.ra!==undefined){
+      html+=`RA ${degToHMS(img.ra*15)} &nbsp; Dec ${degToDMS(img.dec)}<br>`;
+      html+=`${img.width?img.width.toFixed(2):'?'}° × ${img.height?img.height.toFixed(2):'?'}°${img.filter?' · '+img.filter:''}`;
+    } else {
+      html+=`Awaiting plate solve…`;
+    }
+    html+=`</div>`;
+    if(status==='solving') html+=`<div class="solve-status"><div class="spin"></div><span style="color:#cc8833">Submitting to nova.astrometry.net…</span></div>`;
+    if(img.thumbUrl) html+=`<img class="img-thumb" src="${img.thumbUrl}" alt="">`;
+    if(img.imageData||img.ra!==undefined){
+      html+=`<div style="margin-top:6px">
+        <div class="ctrl-row"><label>Opacity</label><input type="range" min="0" max="100" value="${img.opacity||100}" data-iid="${img.id}" data-param="opacity"><span class="ctrl-val">${img.opacity||100}%</span></div>
+        <div class="ctrl-row"><label>Brightness</label><input type="range" min="0" max="300" value="${img.brightness||100}" data-iid="${img.id}" data-param="brightness"><span class="ctrl-val">${img.brightness||100}%</span></div>
+        <div class="ctrl-row"><label>Contrast</label><input type="range" min="0" max="400" value="${img.contrast||100}" data-iid="${img.id}" data-param="contrast"><span class="ctrl-val">${img.contrast||100}%</span></div>
+        <div class="ctrl-row"><label>Saturation</label><input type="range" min="0" max="400" value="${img.saturation||100}" data-iid="${img.id}" data-param="saturation"><span class="ctrl-val">${img.saturation||100}%</span></div>
+        <div class="ctrl-row"><label>Stretch</label>
+          <select data-iid="${img.id}" data-param="stretch" style="flex:1;font-size:10px">
+            <option value="linear" ${(img.stretch||'linear')==='linear'?'selected':''}>Linear</option>
+            <option value="sqrt" ${img.stretch==='sqrt'?'selected':''}>Sqrt</option>
+            <option value="log" ${img.stretch==='log'?'selected':''}>Log</option>
+            <option value="asinh" ${img.stretch==='asinh'?'selected':''}>Asinh</option>
+          </select>
+        </div>
+        <div class="ctrl-row"><label>Black pt</label><input type="range" min="0" max="100" value="${Math.round((img.blackpoint||0)*100)}" data-iid="${img.id}" data-param="blackpoint"><span class="ctrl-val">${Math.round((img.blackpoint||0)*100)}%</span></div>
+        <div class="ctrl-row"><label>White pt</label><input type="range" min="1" max="100" value="${Math.round((img.whitepoint||1)*100)}" data-iid="${img.id}" data-param="whitepoint"><span class="ctrl-val">${Math.round((img.whitepoint||1)*100)}%</span></div>
+        <div class="ctrl-row"><label>Gamma</label><input type="range" min="10" max="500" value="${Math.round((img.gamma||1)*100)}" data-iid="${img.id}" data-param="gamma"><span class="ctrl-val">${(img.gamma||1).toFixed(2)}</span></div>
+      </div>`;
+    }
+    html+=`</div>`;
+  }
+  html+=`</div>`;
+  body.innerHTML=html;
+  attachImageEvents();
+}
+
+function attachImageEvents(){
+  document.querySelectorAll('.img-item').forEach(el=>{
+    el.addEventListener('click',e=>{
+      if(e.target.classList.contains('img-del')) return;
+      const img=userImages.find(i=>i.id===el.dataset.iid);
+      if(img){
+        selectedImg=img;
+        if(img.ra!==undefined&&aladin) aladin.gotoRaDec(img.ra*15,img.dec);
+        renderPanel();redraw();
+      }
+    });
+  });
+  document.querySelectorAll('.img-del').forEach(el=>{
+    el.addEventListener('click',e=>{
+      e.stopPropagation();
+      removeImageCanvas(el.dataset.iid);
+      userImages=userImages.filter(i=>i.id!==el.dataset.iid);
+      if(selectedImg&&selectedImg.id===el.dataset.iid) selectedImg=null;
+      renderPanel();redraw();updateStats();
+    });
+  });
+  // Image param sliders
+  document.querySelectorAll('.img-item input[type=range], .img-item select').forEach(el=>{
+    el.addEventListener('input',function(e){
+      e.stopPropagation();
+      const iid=this.dataset.iid,param=this.dataset.param;
+      const img=userImages.find(i=>i.id===iid);
+      if(!img) return;
+      let val=this.type==='range'?parseInt(this.value):this.value;
+      if(param==='blackpoint') val=val/100;
+      else if(param==='whitepoint') val=val/100;
+      else if(param==='gamma') val=val/100;
+      img[param]=val;
+      const vc=this.nextElementSibling;
+      if(vc&&vc.classList.contains('ctrl-val')&&this.type==='range'){
+        if(param==='blackpoint'||param==='whitepoint') vc.textContent=Math.round(val*100)+'%';
+        else if(param==='gamma') vc.textContent=val.toFixed(2);
+        else vc.textContent=Math.round(val)+'%';
+      }
+      if(imgCanvasMap[iid]) delete imgCanvasMap[iid].offscreen;
+      redraw();
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════
+   PLATE SOLVING
+═══════════════════════════════════════════ */
+async function platesolve(img, file){
+  if(!apiKey){
+    img.solveStatus='failed';
+    img.solveError='No API key. Add your nova.astrometry.net key in the bar at the top.';
+    renderPanel();return;
+  }
+  img.solveStatus='solving';
+  renderPanel();
+
+  try{
+    // 1. Login
+    const loginRes=await fetch(`${NOVA}/api/login`,{
+      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:`request-json=${encodeURIComponent(JSON.stringify({apikey:apiKey}))}`
+    });
+    const loginData=await loginRes.json();
+    if(loginData.status!=='success') throw new Error('Login failed: '+loginData.errormessage);
+    const session=loginData.session;
+
+    // 2. Upload
+    const fd=new FormData();
+    fd.append('request-json',JSON.stringify({session,publicly_visible:'n',allow_modifications:'n'}));
+    fd.append('file',file);
+    const uploadRes=await fetch(`${NOVA}/api/upload`,{method:'POST',body:fd});
+    const uploadData=await uploadRes.json();
+    if(uploadData.status!=='success') throw new Error('Upload failed: '+uploadData.errormessage);
+    const subid=uploadData.subid;
+
+    // 3. Poll for submission
+    img.solveStatus='solving';img.solveMsg='Uploaded, waiting for job…';renderPanel();
+    let jobid=null;
+    for(let i=0;i<60;i++){
+      await sleep(3000);
+      const subRes=await fetch(`${NOVA}/api/submissions/${subid}`);
+      const subData=await subRes.json();
+      if(subData.jobs&&subData.jobs.length>0&&subData.jobs[0]){
+        jobid=subData.jobs[0];break;
+      }
+    }
+    if(!jobid) throw new Error('Timed out waiting for job assignment');
+
+    // 4. Poll for job result
+    img.solveMsg='Solving…';renderPanel();
+    for(let i=0;i<80;i++){
+      await sleep(4000);
+      const jobRes=await fetch(`${NOVA}/api/jobs/${jobid}`);
+      const jobData=await jobRes.json();
+      if(jobData.status==='success'||jobData.status==='failure') break;
+    }
+
+    // 5. Get calibration
+    const calRes=await fetch(`${NOVA}/api/jobs/${jobid}/calibration`);
+    const cal=await calRes.json();
+    if(!cal.ra) throw new Error('Solve failed or no calibration returned');
+
+    img.ra=cal.ra/15;
+    img.dec=cal.dec;
+    img.rotation=cal.orientation||0;
+    img.width=cal.width_arcsec/3600;
+    img.height=cal.height_arcsec/3600;
+    img.solveStatus='solved';
+    img.jobid=jobid;
+
+    // Fly to solved location
+    if(aladin) aladin.gotoRaDec(cal.ra,cal.dec);
+    renderPanel();redraw();updateStats();
+  } catch(err){
+    img.solveStatus='failed';
+    img.solveError=err.message;
+    renderPanel();
+  }
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+/* ═══════════════════════════════════════════
+   FILE IMPORT
+═══════════════════════════════════════════ */
+async function handleFiles(files){
+  for(const file of files){
+    const ext=file.name.split('.').pop().toLowerCase();
+    const id=makeid();
+    const img={
+      id,name:file.name.replace(/\.[^.]+$/,''),
+      solveStatus:'solving',
+      opacity:100,brightness:100,contrast:100,saturation:100,
+      stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,
+      visible:true,blendMode:'normal',
+    };
+    userImages.push(img);
+    if(currentTab==='images') renderPanel();
+    updateStats();
+
+    // Generate thumbnail & extract pixel data
+    if(['jpg','jpeg','png','tif','tiff'].includes(ext)){
+      await loadRasterImage(img,file);
+    } else if(ext==='fits'||ext==='fit'){
+      await loadFITS(img,file);
+    } else if(ext==='xisf'){
+      await loadXISF(img,file);
+    }
+
+    // Plate solve
+    platesolve(img,file);
+  }
+}
+
+async function loadRasterImage(img,file){
+  return new Promise(resolve=>{
+    const url=URL.createObjectURL(file);
+    img.thumbUrl=url;
+    const imgEl=new Image();
+    imgEl.onload=()=>{
+      const maxSz=512;
+      const scale=Math.min(1,maxSz/Math.max(imgEl.width,imgEl.height));
+      const w=Math.round(imgEl.width*scale),h=Math.round(imgEl.height*scale);
+      const oc=new OffscreenCanvas(w,h);
+      const ox=oc.getContext('2d');
+      ox.drawImage(imgEl,0,0,w,h);
+      img.imageData=ox.getImageData(0,0,w,h);
+      img.imgW=w;img.imgH=h;
+      resolve();
+    };
+    imgEl.onerror=resolve;
+    imgEl.src=url;
+  });
+}
+
+async function loadFITS(img,file){
+  const buf=await file.arrayBuffer();
+  const bytes=new Uint8Array(buf);
+  // Parse FITS header blocks (2880 bytes each)
+  let headerEnd=0,naxis1=0,naxis2=0,bitpix=16,dataStart=0;
+  const header=new TextDecoder('ascii').decode(bytes.slice(0,2880*10));
+  const cards=header.match(/.{1,80}/g)||[];
+  for(const card of cards){
+    const key=card.slice(0,8).trim();
+    const val=card.slice(10,30).trim().split('/')[0].trim();
+    if(key==='NAXIS1') naxis1=parseInt(val);
+    else if(key==='NAXIS2') naxis2=parseInt(val);
+    else if(key==='BITPIX') bitpix=parseInt(val);
+    else if(key==='END'){headerEnd=cards.indexOf(card)+1;break;}
+  }
+  const headerBytes=Math.ceil(headerEnd*80/2880)*2880;
+  const pixBytes=Math.abs(bitpix/8)*naxis1*naxis2;
+  if(!naxis1||!naxis2){
+    img.solveStatus='failed';img.solveError='Could not parse FITS dimensions';return;
+  }
+  // Read pixel data
+  const pixView=new DataView(buf,headerBytes,pixBytes);
+  const maxPx=512*512;
+  const stride=Math.max(1,Math.ceil(naxis1*naxis2/maxPx));
+  const w=Math.ceil(naxis1/stride),h=Math.ceil(naxis2/stride);
+  const id2=new ImageData(w,h);
+  let mn=Infinity,mx=-Infinity;
+  const raw=[];
+  for(let y=0;y<naxis2;y+=stride){
+    for(let x=0;x<naxis1;x+=stride){
+      const off=(y*naxis1+x);
+      let v=0;
+      if(bitpix===16) v=pixView.getInt16(off*2,false);
+      else if(bitpix===32) v=pixView.getInt32(off*4,false);
+      else if(bitpix===-32) v=pixView.getFloat32(off*4,false);
+      else if(bitpix===-64) v=pixView.getFloat64(off*8,false);
+      else v=pixView.getInt16(off*2,false);
+      raw.push(v);
+      if(v<mn) mn=v;if(v>mx) mx=v;
+    }
+  }
+  const rng=mx-mn||1;
+  for(let i=0;i<raw.length;i++){
+    const norm=Math.round(((raw[i]-mn)/rng)*255);
+    const pi=i*4;
+    id2.data[pi]=norm;id2.data[pi+1]=norm;id2.data[pi+2]=norm;id2.data[pi+3]=255;
+  }
+  img.imageData=id2;img.imgW=w;img.imgH=h;
+  // Generate thumb
+  const oc=new OffscreenCanvas(w,h);
+  oc.getContext('2d').putImageData(id2,0,0);
+  const blob=await oc.convertToBlob({type:'image/png'});
+  img.thumbUrl=URL.createObjectURL(blob);
+}
+
+async function loadXISF(img,file){
+  // XISF: XML header + binary data block
+  const buf=await file.arrayBuffer();
+  const bytes=new Uint8Array(buf);
+  // XISF signature: "XISF0100" at byte 0
+  const sig=new TextDecoder().decode(bytes.slice(0,8));
+  if(!sig.startsWith('XISF')){img.solveStatus='failed';img.solveError='Not a valid XISF file';return;}
+  // Header length at bytes 8-11 (little-endian uint32)
+  const headerLen=new DataView(buf,8,4).getUint32(0,true);
+  const xmlStr=new TextDecoder('utf-8').decode(bytes.slice(16,16+headerLen));
+  const parser=new DOMParser();
+  const xmlDoc=parser.parseFromString(xmlStr,'text/xml');
+  const imgEl=xmlDoc.querySelector('Image');
+  if(!imgEl){img.solveStatus='failed';img.solveError='No Image element in XISF';return;}
+  const [w,h]=imgEl.getAttribute('geometry').split(':').map(Number);
+  const sampleFmt=imgEl.getAttribute('sampleFormat')||'UInt16';
+  const embed=imgEl.querySelector('Data[encoding="base64"]');
+  let pixBuf;
+  if(embed){
+    const b64=embed.textContent.trim();
+    const bin=atob(b64);
+    pixBuf=new ArrayBuffer(bin.length);
+    const u=new Uint8Array(pixBuf);
+    for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  } else {
+    // Attachment: location="attachment:offset:size"
+    const loc=(imgEl.getAttribute('location')||'').split(':');
+    const off=parseInt(loc[1]||'0');
+    const sz=parseInt(loc[2]||'0');
+    pixBuf=buf.slice(off,off+sz);
+  }
+  const dv=new DataView(pixBuf);
+  const n=w*h;
+  const id2=new ImageData(w,h);
+  let mn=Infinity,mx=-Infinity;
+  const raw=new Array(n);
+  const bps=sampleFmt.includes('32')?4:2;
+  for(let i=0;i<n;i++){
+    let v=bps===4?dv.getFloat32(i*4,true):dv.getUint16(i*2,true);
+    raw[i]=v;if(v<mn)mn=v;if(v>mx)mx=v;
+  }
+  const rng=mx-mn||1;
+  for(let i=0;i<n;i++){
+    const norm=Math.round(((raw[i]-mn)/rng)*255),pi=i*4;
+    id2.data[pi]=norm;id2.data[pi+1]=norm;id2.data[pi+2]=norm;id2.data[pi+3]=255;
+  }
+  img.imageData=id2;img.imgW=w;img.imgH=h;
+  const oc=new OffscreenCanvas(Math.min(w,512),Math.min(h,512));
+  oc.getContext('2d').putImageData(id2,0,0);
+  const blob=await oc.convertToBlob({type:'image/png'});
+  img.thumbUrl=URL.createObjectURL(blob);
+}
+
+/* ═══════════════════════════════════════════
+   HIT TEST
+═══════════════════════════════════════════ */
+function hitTestPoly(pts,sx,sy){
+  let inside=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+    const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;
+    if(((yi>sy)!==(yj>sy))&&(sx<(xj-xi)*(sy-yi)/(yj-yi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+function findHit(sx,sy){
+  for(let i=userImages.length-1;i>=0;i--){
+    if(!userImages[i].ra&&userImages[i].ra!==0) continue;
+    const pts=getScreenCorners(userImages[i]);
+    if(pts&&hitTestPoly(pts,sx,sy)) return userImages[i];
+  }
+  return null;
+}
+
+/* ═══════════════════════════════════════════
+   CANVAS SETUP
+═══════════════════════════════════════════ */
+function setupCanvas(){
+  ovc=document.getElementById('ovc');
+  octx=ovc.getContext('2d');
+  const wrap=document.getElementById('map-wrap');
+  new ResizeObserver(()=>{
+    wW=wrap.clientWidth;wH=wrap.clientHeight;
+    ovc.width=wW;ovc.height=wH;
+    // Resize all image canvases
+    document.querySelectorAll('.img-layer-canvas').forEach(c=>{c.width=wW;c.height=wH;});
+    redraw();
+  }).observe(wrap);
+  wW=wrap.clientWidth;wH=wrap.clientHeight;
+  ovc.width=wW;ovc.height=wH;
+
+  ovc.addEventListener('mousemove',e=>{
+    if(!vis.img) return;
+    const r=ovc.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+    const hit=findHit(sx,sy);
+    if(hit!==hoveredImg){hoveredImg=hit;redraw();}
+    const tt=document.getElementById('tip');
+    if(hit){
+      ovc.style.pointerEvents='auto';
+      tt.style.display='block';tt.style.left=(sx+14)+'px';tt.style.top=(sy-10)+'px';
+      tt.innerHTML=`<div class="tn">${hit.name}</div><div class="td">RA ${degToHMS(hit.ra*15)}<br>Dec ${degToDMS(hit.dec)}<br>${hit.width?hit.width.toFixed(3)+'° × '+hit.height.toFixed(3)+'°':''}${hit.filter?' · '+hit.filter:''}</div>`;
+    } else {
+      ovc.style.pointerEvents='none';tt.style.display='none';
+    }
+  });
+  ovc.addEventListener('mouseleave',()=>document.getElementById('tip').style.display='none');
+  ovc.addEventListener('click',e=>{
+    if(!vis.img) return;
+    const r=ovc.getBoundingClientRect();
+    const hit=findHit(e.clientX-r.left,e.clientY-r.top);
+    selectedImg=hit;
+    if(currentTab==='images') renderPanel();
+    redraw();
+  });
+
+  setInterval(()=>{redraw();},300);
+}
+
+/* ═══════════════════════════════════════════
+   DRAG AND DROP
+═══════════════════════════════════════════ */
+const dz=document.getElementById('dropzone');
+const mapWrap=document.getElementById('map-wrap');
+mapWrap.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('show');});
+mapWrap.addEventListener('dragleave',e=>{if(!mapWrap.contains(e.relatedTarget)) dz.classList.remove('show');});
+mapWrap.addEventListener('drop',e=>{
+  e.preventDefault();dz.classList.remove('show');
+  const files=[...e.dataTransfer.files].filter(f=>/\.(jpg|jpeg|png|tif|tiff|fits|fit|xisf)$/i.test(f.name));
+  if(files.length){
+    currentTab='images';
+    document.querySelectorAll('.ptab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='images'));
+    handleFiles(files);
+  }
+});
+
+/* ═══════════════════════════════════════════
+   TOOLBAR EVENTS
+═══════════════════════════════════════════ */
+document.getElementById('surv-sel').addEventListener('change',function(){
+  refreshMainSurvey();
+});
+
+// Toggle overlays
+function togOv(id,key){
+  document.getElementById(id).addEventListener('click',function(){
+    vis[key]=!vis[key];this.classList.toggle('on',vis[key]);
+    syncNativeOverlayVisibility();
+    redraw();
+  });
+}
+togOv('tog-img','img');togOv('tog-con','con');togOv('tog-bdr','bdr');
+togOv('tog-lbl','lbl');togOv('tog-mes','mes');togOv('tog-cal','cal');togOv('tog-upimg','upimg');
+
+// Opacity sliders
+// Opacity sliders — footprints & const labels are still custom canvas draws,
+// so their opacity sliders work directly. Constellation lines/borders/DSO
+// markers are now native Aladin graphicOverlay/catalog objects; Aladin Lite's
+// documented API doesn't expose a live opacity setter for those, so those
+// three sliders adjust line/marker color alpha by rebuilding the overlay.
+function slOv(id,valId,key){
+  const sl=document.getElementById(id),vl=document.getElementById(valId);
+  sl.addEventListener('input',()=>{
+    opa[key]=sl.value/100;vl.textContent=sl.value+'%';
+    if(key==='img'||key==='dso') redraw();
+    else rebuildNativeOverlayAlpha();
+  });
+}
+function rebuildNativeOverlayAlpha(){
+  if(!aladin||!aladinReady) return;
+  const conRGBA = hexToRGBA('#3366cc', opa.con);
+  const bdrRGBA = hexToRGBA('#4455aa', opa.bdr);
+  try{ if(constLineOverlay && constLineOverlay.setColor) constLineOverlay.setColor(conRGBA); }catch(e){}
+  try{ if(constBorderOverlay && constBorderOverlay.setColor) constBorderOverlay.setColor(bdrRGBA); }catch(e){}
+}
+function hexToRGBA(hex,a){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+slOv('sl-img','sv-img','img');slOv('sl-con','sv-con','con');slOv('sl-bdr','sv-bdr','bdr');slOv('sl-dso','sv-dso','dso');
+
+document.getElementById('btn-goto').addEventListener('click',()=>{
+  const t=prompt('Target name or coordinates (e.g. "M42", "NGC 1499", "83.82 -5.39"):');
+  if(t&&aladin) aladin.gotoObject(t,{duration:1200});
+});
+
+document.getElementById('btn-import-img').addEventListener('click',()=>document.getElementById('file-img').click());
+document.getElementById('file-img').addEventListener('change',function(){
+  if(this.files.length){
+    currentTab='images';
+    document.querySelectorAll('.ptab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='images'));
+    handleFiles([...this.files]);renderPanel();
+  }
+  this.value='';
+});
+
+// Add survey layer
+document.getElementById('btn-add-layer').addEventListener('click',()=>document.getElementById('layer-modal').classList.add('show'));
+document.getElementById('layer-cancel').addEventListener('click',()=>document.getElementById('layer-modal').classList.remove('show'));
+document.getElementById('layer-ok').addEventListener('click',()=>{
+  const sid=document.getElementById('layer-surv-sel').value;
+  const layer={id:'layer_'+makeid(),survId:sid,opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',gamma:1,blendMode:'normal',visible:true};
+  surveyLayers.push(layer);
+  if(aladin && aladinReady) refreshOverlayLayer(layer);
+  document.getElementById('layer-modal').classList.remove('show');
+  currentTab='layers';
+  document.querySelectorAll('.ptab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='layers'));
+  renderPanel();
+});
+
+// Add manual image
+document.getElementById('btn-add-manual').addEventListener('click',()=>document.getElementById('adm-modal').classList.add('show'));
+document.getElementById('adm-cancel').addEventListener('click',()=>document.getElementById('adm-modal').classList.remove('show'));
+document.getElementById('adm-ok').addEventListener('click',()=>{
+  const name=document.getElementById('f-name').value.trim()||'Untitled';
+  const ra=parseFloat(document.getElementById('f-ra').value);
+  const dec=parseFloat(document.getElementById('f-dec').value);
+  const w=parseFloat(document.getElementById('f-w').value);
+  const h=parseFloat(document.getElementById('f-h').value);
+  const rot=parseFloat(document.getElementById('f-rot').value)||0;
+  const filter=document.getElementById('f-flt').value.trim();
+  if(isNaN(ra)||isNaN(dec)||isNaN(w)||isNaN(h)){alert('RA, Dec, Width and Height are all required.');return;}
+  if(ra<0||ra>24){alert('RA must be 0–24 hours');return;}
+  if(dec<-90||dec>90){alert('Dec must be −90 to +90°');return;}
+  userImages.push({id:makeid(),name,ra,dec,width:Math.abs(w),height:Math.abs(h),rotation:rot,filter,solveStatus:'manual',opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,visible:true,blendMode:'normal'});
+  document.getElementById('adm-modal').classList.remove('show');
+  ['f-name','f-ra','f-dec','f-w','f-h','f-flt'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-rot').value='0';
+  currentTab='images';
+  document.querySelectorAll('.ptab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='images'));
+  renderPanel();redraw();updateStats();
+});
+
+// Export / import session
+document.getElementById('btn-export-json').addEventListener('click',()=>{
+  const data={version:4,surveyLayers,images:userImages.map(i=>({...i,imageData:undefined,thumbUrl:undefined}))};
+  const b=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sky-session.json';a.click();
+});
+document.getElementById('btn-import-json').addEventListener('click',()=>document.getElementById('file-json').click());
+document.getElementById('file-json').addEventListener('change',function(){
+  const f=this.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    try{
+      const d=JSON.parse(ev.target.result);
+      if(d.images) userImages=d.images;
+      if(d.surveyLayers) surveyLayers=d.surveyLayers;
+      renderPanel();redraw();updateStats();
+    }catch{alert('Could not parse session file');}
+  };
+  r.readAsText(f);this.value='';
+});
+
+// Panel tabs
+document.querySelectorAll('.ptab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    currentTab=t.dataset.tab;
+    document.querySelectorAll('.ptab').forEach(x=>x.classList.toggle('active',x===t));
+    renderPanel();
+  });
+});
+
+// API key
+if(!apiKey) document.getElementById('apikey-bar').classList.add('show');
+document.getElementById('apikey-save').addEventListener('click',()=>{
+  const k=document.getElementById('apikey-input').value.trim();
+  if(k){apiKey=k;localStorage.setItem('nova_api_key',k);}
+  document.getElementById('apikey-bar').classList.remove('show');
+});
+document.getElementById('apikey-skip').addEventListener('click',()=>document.getElementById('apikey-bar').classList.remove('show'));
+
+/* ═══════════════════════════════════════════
+   ALADIN INIT
+═══════════════════════════════════════════ */
+function initAladin(){
+  A.init.then(()=>{
+    aladin=A.aladin('#ald',{
+      survey:'P/DSS2/color',target:'10 30',fov:120,
+      showReticle:true,showZoomControl:false,showFullscreenControl:false,
+      showLayersControl:false,showGotoControl:false,showShareControl:false,
+      showStatusBar:false,showFrame:false,showCooGrid:true,cooFrame:'ICRSd',
+      backgroundColor:'#000000',reticleColor:'#3a6aaa',reticleSize:16,
+    });
+    aladinReady=true;
+    // Grab a handle to the base survey object so the tonal controls
+    // (setContrast/setSaturation/setBrightness/setColormap) work immediately.
+    try{ mainSurveyObj = aladin.getBaseImageLayer ? aladin.getBaseImageLayer() : null; }catch(e){}
+    surveyObjCache['P/DSS2/color'] = mainSurveyObj;
+
+    buildNativeOverlays();
+    syncNativeOverlayVisibility();
+
+    aladin.on('positionChanged',()=>{redraw();updateHUD();});
+    aladin.on('zoomChanged',()=>{redraw();updateHUD();});
+    setupCanvas();
+    // Load demo images
+    userImages=[
+      {id:makeid(),name:'M42 Orion Nebula',ra:5.583,dec:-5.39,width:2.5,height:2.0,rotation:0,filter:'Lum+Ha',solveStatus:'manual',opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,visible:true,blendMode:'normal'},
+      {id:makeid(),name:'M31 Andromeda Galaxy',ra:0.712,dec:41.27,width:4.5,height:2.8,rotation:35,filter:'RGB',solveStatus:'manual',opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,visible:true,blendMode:'normal'},
+      {id:makeid(),name:'IC 1805 Heart Nebula',ra:2.55,dec:61.45,width:2.8,height:2.3,rotation:-10,filter:'Ha+Oiii',solveStatus:'manual',opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,visible:true,blendMode:'normal'},
+      {id:makeid(),name:'M45 Pleiades',ra:3.79,dec:24.12,width:1.5,height:1.2,rotation:5,filter:'Lum',solveStatus:'manual',opacity:100,brightness:100,contrast:100,saturation:100,stretch:'linear',blackpoint:0,whitepoint:1,gamma:1,visible:true,blendMode:'normal'},
+    ];
+    renderPanel();updateStats();updateHUD();
+  });
+}
+
+const s=document.createElement('script');
+s.src='https://aladin.u-strasbg.fr/AladinLite/api/v3/latest/aladin.min.js';
+s.onload=initAladin;
+s.onerror=()=>{document.querySelector('#ald').innerHTML='<div style="color:#553333;padding:20px;font-size:13px">Could not load Aladin Lite — check network connection.</div>';};
+document.head.appendChild(s);
+</script>
+</body>
+</html>
